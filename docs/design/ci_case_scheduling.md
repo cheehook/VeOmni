@@ -60,11 +60,11 @@ collected against the complete runner slice to catch such losses.
 
 `pytest.mark.skipif(device_count < N)` markers express eligibility,
 not exact resource reservations. For example,
-[the CP eligibility marker](../../tests/parallel/context_parallel/test_deepseek_v4_cp.py#L1174)
+[the CP eligibility marker](../../tests/parallel/context_parallel/test_deepseek_v4_cp.py#L1181)
 checks a two-device minimum but launches either two or four workers according
-to its parameter. The
+to its parameter (two on NPU, where the four-rank topology is not run). The
 [launcher defaults](../../tests/tools/launch_utils.py#L149) and
-[training command resolution](../../tests/tools/training_utils.py#L242) provide
+[training command resolution](../../tests/tools/training_utils.py#L249) provide
 shared plan inputs rather than a second quota definition.
 
 ## Writing new tests
@@ -105,11 +105,11 @@ its result.
 ## Test API
 
 Use the `provider` keyword on `pytest.mark.launch_plan`. A provider is either a
-[LaunchSpec](../../scripts/ci/accelerator/launch_plan.py#L30), a
-[CasePlan](../../scripts/ci/accelerator/launch_plan.py#L48), or a callable accepting a
-[PlanContext](../../scripts/ci/accelerator/launch_plan.py#L81) and returning one of those
+[LaunchSpec](../../scripts/ci/accelerator/launch_plan.py#L39), a
+[CasePlan](../../scripts/ci/accelerator/launch_plan.py#L57), or a callable accepting a
+[PlanContext](../../scripts/ci/accelerator/launch_plan.py#L90) and returning one of those
 values. The planner calls it through
-[resolve_plan](../../scripts/ci/accelerator/pytest_plugin.py#L23). Using a keyword prevents pytest from interpreting a
+[resolve_plan](../../scripts/ci/accelerator/pytest_plugin.py#L24). Using a keyword prevents pytest from interpreting a
 callable provider as the test function being decorated.
 
 A fixed distributed launch keeps its process count in one place:
@@ -246,7 +246,7 @@ The resource queue, plan model, batching, inventory reconciliation, and result
 format are backend-neutral. Device discovery, permitted physical IDs, child
 visibility, logical-rank mapping, and backend-specific cleanup belong to a
 small accelerator adapter. Use the
-[device helpers](../../veomni/utils/device.py#L41) for CUDA/NPU and NCCL/HCCL
+[device helpers](../../veomni/utils/device.py#L43) for CUDA/NPU/XPU and NCCL/HCCL/XCCL
 selection.
 
 The adapter may allocate only from the runner's owned slice. NPU
@@ -254,6 +254,11 @@ workflows select either cards 0-7 or 8-15 on a sixteen-card host; scheduling
 must not reach into the other runner's slice. Validate the Ascend visible-device
 mapping and HCCL communicator/port behavior on hardware. Never run a global
 process sweep while concurrent batches are active.
+
+On Intel GPU the adapter passes each worker's lease through `ZE_AFFINITY_MASK`.
+Level Zero treats an empty mask as unset, so CPU workers get an out-of-range
+index (`XPU_HIDDEN_MASK`) instead, and launch validation rejects a CPU launch
+on an XPU runner that does not carry it.
 
 Keep Ascend's process-local device indices distinct from the selected host
 IDs: a process restricted to a host device must address it as logical device
